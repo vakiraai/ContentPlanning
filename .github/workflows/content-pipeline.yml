@@ -1,0 +1,57 @@
+name: Vakira Content Pipeline
+
+on:
+  schedule:
+    - cron: '30 20 * * *'  # 2:00 AM IST (UTC+5:30) = 20:30 UTC
+  workflow_dispatch:        # manual trigger from GitHub UI
+    inputs:
+      mode:
+        description: 'Pipeline mode'
+        required: true
+        default: 'refill'
+        type: choice
+        options: [seed, refill, stats, quality]
+      skill:
+        description: 'Skill (seed mode only)'
+        required: false
+        default: ''
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          cd content-pipeline
+          pip install -r requirements.txt
+
+      - name: Run pipeline
+        run: |
+          cd content-pipeline
+          MODE="${{ github.event.inputs.mode || 'refill' }}"
+          SKILL="${{ github.event.inputs.skill }}"
+          if [ -n "$SKILL" ]; then
+            python pipeline.py $MODE --skill $SKILL
+          else
+            python pipeline.py $MODE
+          fi
+        env:
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          OPENAI_API_KEY:       ${{ secrets.OPENAI_API_KEY }}
+
+      - name: Print stats after run
+        run: |
+          cd content-pipeline
+          python pipeline.py stats
+        env:
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          OPENAI_API_KEY:       ${{ secrets.OPENAI_API_KEY }}
